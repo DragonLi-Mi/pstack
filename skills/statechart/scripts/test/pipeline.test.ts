@@ -282,10 +282,11 @@ test("each lean pass imports only lean/ir.ts", () => {
   );
   const found = loads("lean/passes");
   assert.ok(found.length > 0);
-  for (const [from, to] of found) assert.equal(to, "lean/ir.ts", `${from} imports ${to}`);
+  const leanIr = path.join("lean", "ir.ts");
+  for (const [from, to] of found) assert.equal(to, leanIr, `${from} imports ${to}`);
   for (const file of files)
     for (const to of typeImports(file))
-      assert.equal(to, "lean/ir.ts", `${file} imports types from ${to}`);
+      assert.equal(to, leanIr, `${file} imports types from ${to}`);
 });
 
 test("lean/pipeline.ts reaches no node: module", () => {

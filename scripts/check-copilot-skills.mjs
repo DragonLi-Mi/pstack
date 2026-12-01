@@ -9,15 +9,7 @@ assert(sdkPath && cliPath, "Usage: node scripts/check-copilot-skills.mjs <copilo
 const { CopilotClient, RuntimeConnection } = await import(pathToFileURL(resolve(sdkPath)));
 const root = fileURLToPath(new URL("../", import.meta.url));
 const baseDirectory = await mkdtemp(join(tmpdir(), "pstack-copilot-loader-"));
-const client = new CopilotClient({
-  mode: "empty",
-  baseDirectory,
-  workingDirectory: root,
-  connection: RuntimeConnection.forStdio({
-    path: resolve(cliPath),
-    args: ["--disable-builtin-mcps"],
-  }),
-});
+let client;
 const normalize = (value) => value.replaceAll("\r\n", "\n").trim();
 const failures = [];
 const competingNames = ["tdd", "teach"];
@@ -25,6 +17,11 @@ const competingRoot = join(baseDirectory, "competing-skills");
 let checked = 0;
 
 try {
+  const transport = { path: resolve(cliPath), args: ["--disable-builtin-mcps"] };
+  const runtimeOptions = RuntimeConnection.forSpawnedStdio
+    ? { runtime: RuntimeConnection.forSpawnedStdio({ ...transport, baseDirectory, workingDirectory: root }) }
+    : { baseDirectory, workingDirectory: root, connection: RuntimeConnection.forStdio(transport) };
+  client = new CopilotClient({ mode: "empty", ...runtimeOptions });
   for (const name of competingNames) {
     const directory = join(competingRoot, name);
     await mkdir(directory, { recursive: true });
@@ -80,8 +77,11 @@ try {
   assert(checked > 0, "No bundled skills were checked");
   await session.disconnect();
 } finally {
-  await client.stop();
-  await rm(baseDirectory, { recursive: true, force: true });
+  try {
+    await client?.stop();
+  } finally {
+    await rm(baseDirectory, { recursive: true, force: true });
+  }
 }
 
 console.log(`Skills checked: ${checked}; slash expansions: ${checked}; loader failures: ${failures.length}`);

@@ -1,6 +1,6 @@
 # pstack in GitHub Copilot CLI
 
-This fork's `copilot-cli-compat` branch carries a skill-loading compatibility patch checked on **Copilot CLI 1.0.100, 1.0.102, 1.0.105, 1.0.107, and 1.0.112**. It preserves the standalone mirror's harness-neutral edits and synchronizes Cursor's `pstack/` at commit `e1cc031` (pstack 0.15.43), via `backnotprop/pstack` at `83a729a`. Compatibility changes stay on `copilot-cli-compat`, not on the unchanged Cursor subtree branch.
+This fork's `copilot-cli-compat` branch carries a skill-loading compatibility patch most recently checked on **Copilot CLI 1.0.117**. It preserves the standalone mirror's harness-neutral edits and synchronizes Cursor's `pstack/` at commit `eb55343` (pstack 0.15.50), via `backnotprop/pstack` at `a9eca6c`. Compatibility changes stay on `copilot-cli-compat`, not on the unchanged Cursor subtree branch.
 
 The patch addresses skill loading. It does not implement a new agent runtime or guarantee compatibility with every pstack workflow.
 
@@ -22,9 +22,9 @@ On 1.0.102, `/poteto-help` reproduced that redundant lookup failure even though 
 
 The 0.15.36 sync adds `ketchup-video`, bringing the catalog to 58 skills. On Copilot CLI 1.0.105, the unchanged metadata of that new skill reproduced one loader failure; the same metadata-only repair makes all 58 expand and load. This check ran on Windows, not on a macOS host.
 
-Related upstream reports:
-- https://github.com/github/copilot-cli/issues/4438
-- https://github.com/github/copilot-cli/issues/4637
+GitHub closed [github/copilot-cli#4637](https://github.com/github/copilot-cli/issues/4637), reporting the fix in 1.0.114 for redundant lookup after a user-invoked slash command. This is separate from [github/copilot-cli#4438](https://github.com/github/copilot-cli/issues/4438), which was still open at the 0.15.50 sync. In a 1.0.117 SDK probe of unmodified `main`, `/poteto-mode`, `/reframe`, and `/statechart` all expanded. Direct `skill` tool calls for those skills returned `Skill model invocation disabled` both before and after slash expansion; the same lookup succeeded with `disable-model-invocation: false`. The probe checked expansion and direct tool calls, not whether the interactive CLI suppresses redundant calls.
+
+Keep the compatibility branch if you need routed pstack workflows to load those skills or if another pack owns `tdd` and `teach`. Manual slash expansion alone does not require the metadata workaround.
 
 ## Install without a plugin namespace
 
@@ -73,7 +73,7 @@ Every bundled skill whose frontmatter used `disable-model-invocation: true` rece
 
 The earlier `poteto-mode` patch retains its explicit-user-only description. `setup-pstack` already permits model invocation and keeps its natural-language setup trigger. Principles receive the same loader repair as other manual-only skills; they should not activate independently for ordinary tasks.
 
-**The explicit-user-only behavior is now an instruction, not a runtime-enforced exclusion.** A model may still select the skill incorrectly. This patch does not provide the same hard manual-only gate as the original flag. Review this exception when upgrading Copilot; restore the original flag if the underlying lookup behavior is fixed and verified.
+**The explicit-only behavior is now an instruction, not a runtime-enforced exclusion in Copilot.** A model may still select the skill incorrectly. This patch does not provide the same hard manual-only gate as the original flag. Review this exception when upgrading Copilot; restore the original flag if the underlying lookup behavior is fixed and verified. Codex still uses the separate `agents/openai.yaml` policy for these skills.
 
 The description does not grant additional file, shell, network, or publishing permissions. Continue using normal Copilot permission controls.
 
@@ -81,7 +81,7 @@ The description does not grant additional file, shell, network, or publishing pe
 
 The standalone mirror reads `~/.agents/pstack-models.md` outside Cursor. Keep existing role-to-model choices when migrating settings; do not assume a Cursor `alwaysApply` rule will be loaded by Copilot.
 
-Updating the skills does not require rerunning `/setup-pstack`. Version 0.15.43 still honors settings for active roles, but retires some roles and applies its legacy-default migration if you rerun setup. Review the proposed changes before saving a migrated profile.
+Updating the skills does not require rerunning `/setup-pstack` and does not rewrite existing model settings. Review any proposed migration before saving a new profile.
 
 Use only models and effort fields actually accepted by the current subagent tool. Cursor-style names with `-xhigh` or `-fast` are not automatically valid Copilot model IDs.
 
@@ -89,7 +89,7 @@ A plain skills-directory installation does not register `agents/*.md` as custom 
 
 ## Avoiding duplicate skill names
 
-Standalone skills share a name catalog with installed plugin skills. On Copilot CLI 1.0.104, Matt Pocock's plugin registered `tdd` and `teach` before pstack, so Copilot skipped pstack's versions and printed duplicate-name warnings. That is source precedence, not an installation failure; reloading the same names cannot resolve it.
+Standalone skills share a name catalog with installed plugin skills. On Copilot CLI 1.0.104, Matt Pocock's plugin registered `tdd` and `teach` before pstack, so Copilot skipped pstack's versions and printed duplicate-name warnings. On 1.0.117, the installed catalog still resolves those names to Matt Pocock's plugin, alongside the renamed pstack skills. That is source precedence, not an installation failure; reloading the same names cannot resolve it.
 
 This branch uses `/pstack-tdd` and `/pstack-teach`, with matching skill directories and updated pstack routing and examples. Other plugins retain `/tdd` and `/teach`. Both implementations stay available without disabling a plugin, changing its priority, or hiding the warnings. These are plain unique names, not the unsupported `pstack:` plugin namespace.
 
@@ -114,21 +114,23 @@ Run the checked-in regression script with the `index.js` from the SDK bundled wi
 node scripts/check-copilot-skills.mjs <path-to-copilot-sdk/index.js> <path-to-copilot>
 ```
 
-For the standard Windows 1.0.112 package location, in PowerShell:
+For the standard Windows 1.0.117 package location, in PowerShell:
 
 ```powershell
-node .\scripts\check-copilot-skills.mjs "$env:LOCALAPPDATA\copilot\pkg\win32-x64\1.0.112\copilot-sdk\index.js" (Get-Command copilot).Source
+node .\scripts\check-copilot-skills.mjs "$env:LOCALAPPDATA\copilot\pkg\win32-x64\1.0.117\copilot-sdk\index.js" (Get-Command copilot).Source
 ```
 
 The script creates a temporary SDK configuration, discovers every bundled skill, expands each bare slash command, and executes the real `skill` tool after that expansion. It checks the complete slash-expansion body and the tool's success, returned skill identity, and workflow heading. Tool-returned content remains subject to normal CLI redaction, including credential examples in `make-bot-ui`; the check does not disable or bypass redaction. It exposes only the skill tool, rejects permission requests, loads no repository configuration or file hooks, sends no inference prompts, and removes its temporary state. It does not register skills globally or change the user's plugins, authentication, or approval settings.
 
-The check also registers fixture skills named `tdd` and `teach` in a second source. It verifies those implementations still load from their own files while all 58 pstack skills expand and load from pstack. Before the collision repair, the real loader resolved a pstack request to the competing `tdd` workflow and the assertion failed. This covers source collisions without depending on which plugins happen to be installed.
+The check also registers fixture skills named `tdd` and `teach` in a second source. It verifies those implementations still load from their own files while every bundled pstack skill expands and loads from pstack. Before the collision repair, the real loader resolved a pstack request to the competing `tdd` workflow and the assertion failed. This covers source collisions without depending on which plugins happen to be installed.
 
 Before the repair, this check reported 57 slash expansions and 55 loader failures. After the repair, it reported 57 slash expansions and zero loader failures. Workflow bodies were also compared with the post-sync baseline, normalizing Git checkout line endings. These are loader regressions, not proof that every workflow, model selection, or external tool works.
 
 After merging the source mirror through `0b239bb`, the same check passed on Copilot CLI 1.0.107: all 58 skills expanded and loaded, and both competing skill fixtures retained their own implementations.
 
 The pstack 0.15.43 sync gave the same loader results on Copilot CLI 1.0.112.
+
+On Copilot CLI 1.0.117, all 59 pstack 0.15.50 skills (including `reframe`) expanded and loaded, with no failures and both collision fixtures preserved.
 
 For a manual check after installation:
 
@@ -158,6 +160,8 @@ These 67 core tests passed on Windows. The corpus fixtures use LF on every platf
 All 61 PR-watcher and plan-checker tests also passed on Windows. Their fake `gh` command runs through the current runtime rather than a shell script or a hard-coded PATH separator, so the fixture works with the same test runner on Windows and POSIX. The declared TypeScript check could not run because dependency downloads were unavailable.
 
 The source mirror now includes native Windows worker shutdown and temporary-directory cleanup, plus CRLF handling for TLC output. The 67 core tests still pass after this synchronization. Ad-hoc checks also compared all 33 recorded DOT graphs under LF and CRLF and exercised six file-line cases, including read-buffer boundaries.
+
+The 0.15.50 sync adds Lean 4 proof visualization. On Windows, the Lean and TLA+ core tests and Lean CLI corpus replays pass with Node; both recorded corpora use LF. The Lean replay checks use recorded extractor output, not a live Lean installation. The PR watcher's fork filtering and review output sanitization were checked directly under Node; the full Bun suite was not run for this sync.
 
 The upstream shell launcher and executable modes remain unchanged for macOS/POSIX. The recorded CLI replay tests still execute their POSIX-shebang Java replacement directly, which fails with `spawn EFTYPE` on Windows. The pre-sync `28798b5` baseline also reproduces that fixture failure. These checks therefore do not establish native Windows end-to-end CLI or renderer support. Run the full upstream suite with `npm test` from `skills/statechart/scripts` in a compatible POSIX environment after installing its declared dependencies and external prerequisites. This synchronization was not executed on a macOS host.
 

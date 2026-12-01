@@ -8,6 +8,9 @@ Codex leaves the skill out of the startup prompt but still runs it by name.
 It removes the files it wrote for skills that lost the mark or were deleted.
 A file it did not write is left alone.
 
+The Copilot compatibility branch also uses explicit-only descriptions to
+preserve the same intent while allowing routed tool calls.
+
 Run from the repo root after each sync: python3 mirror-assets/codex-policy.py
 With --check, it changes nothing and exits 1 if a file is missing or stale.
 """
@@ -20,15 +23,22 @@ BODY = MARK + "policy:\n  allow_implicit_invocation: false\n"
 
 
 def explicit_only(skill_md: pathlib.Path) -> bool:
-    lines = skill_md.read_text().splitlines()
+    lines = skill_md.read_text(encoding="utf-8").splitlines()
     if not lines or lines[0].strip() != "---":
         return False
+    frontmatter = []
     for line in lines[1:]:
         if line.strip() == "---":
-            return False
-        if line.strip() == "disable-model-invocation: true":
-            return True
-    return False
+            break
+        frontmatter.append(line.strip())
+    return "disable-model-invocation: true" in frontmatter or (
+        "disable-model-invocation: false" in frontmatter
+        and any(
+            line.startswith("Use only when the user explicitly")
+            or line.startswith('description: "Use only when the user explicitly')
+            for line in frontmatter
+        )
+    )
 
 
 def main() -> int:
